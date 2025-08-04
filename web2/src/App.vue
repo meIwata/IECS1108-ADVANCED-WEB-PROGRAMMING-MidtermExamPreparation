@@ -1,159 +1,107 @@
 <template>
-  <div class="timer-container">
+  <div class="container">
     <h1>計時器</h1>
-    <div class="timer-display">{{ formattedTime }}</div>
-    <div class="controls">
-      <input
-        v-model="targetInput"
-        type="datetime-local"
-        class="datetime-input"
-        :placeholder="'yyyy-mm-dd --:--'"
-        @change="onInputChange"
-      />
-      <button @click="toggleTimer">{{ isCounting ? '暫停' : '開始' }}</button>
-      <button @click="resetTimer">重置</button>
-    </div>
+    <CountdownDisplay :time="displayTime" />
+    <CountdownControls
+      :inputValue="inputValue"
+      :isCounting="isCounting"
+      @update:inputValue="onInputValue"
+      @startPause="onStartPause"
+      @reset="onReset"
+    />
   </div>
 </template>
 
-<script>
-export default {
-  name: 'CountdownTimer',
-  data() {
-    return {
-      timer: null,
-      isCounting: false,
-      targetInput: '',
-      targetTime: null,
-      remaining: 0,
-    };
-  },
-  computed: {
-    formattedTime() {
-      const t = this.remaining > 0 ? this.remaining : 0;
-      const h = String(Math.floor(t / 3600)).padStart(2, '0');
-      const m = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
-      const s = String(t % 60).padStart(2, '0');
-      return `${h}:${m}:${s}`;
-    },
-  },
-  methods: {
-    onInputChange() {
-      if (this.targetInput) {
-        this.targetTime = new Date(this.targetInput.replace('T', ' '));
-      } else {
-        this.targetTime = null;
+<script setup>
+import { ref, computed, onUnmounted } from 'vue';
+import CountdownDisplay from './components/CountdownDisplay.vue';
+import CountdownControls from './components/CountdownControls.vue';
+
+const inputValue = ref('');
+const isCounting = ref(false);
+const targetTime = ref(null);
+const remain = ref(0);
+let timer = null;
+
+const displayTime = computed(() => remain.value);
+
+function onInputValue(val) {
+  inputValue.value = val;
+}
+
+function onStartPause() {
+  if (!isCounting.value) {
+    if (!inputValue.value) {
+      window.alert('請先設定目標時間');
+      return;
+    }
+    const t = new Date(inputValue.value.replace('T', ' '));
+    if (isNaN(t.getTime())) {
+      window.alert('請輸入正確的日期時間格式');
+      return;
+    }
+    const now = new Date();
+    if (t <= now) {
+      window.alert('目標時間已經過了，請重新設定');
+      return;
+    }
+    targetTime.value = t;
+    remain.value = Math.floor((t - now) / 1000);
+    startTimer();
+    isCounting.value = true;
+  } else {
+    stopTimer();
+    isCounting.value = false;
+  }
+}
+
+function onReset() {
+  stopTimer();
+  isCounting.value = false;
+  remain.value = 0;
+  inputValue.value = '';
+  targetTime.value = null;
+}
+
+function startTimer() {
+  stopTimer();
+  timer = setInterval(() => {
+    const now = new Date();
+    if (targetTime.value) {
+      remain.value = Math.max(0, Math.floor((targetTime.value - now) / 1000));
+      if (remain.value <= 0) {
+        stopTimer();
+        isCounting.value = false;
+        window.alert('倒數完成！');
       }
-    },
-    toggleTimer() {
-      if (!this.targetTime) {
-        alert('請先設定目標時間');
-        return;
-      }
-      const now = new Date();
-      if (this.targetTime <= now) {
-        alert('目標時間已經過了，請重新設定');
-        return;
-      }
-      if (!this.isCounting) {
-        this.startCountdown();
-      } else {
-        this.pauseCountdown();
-      }
-    },
-    startCountdown() {
-      this.isCounting = true;
-      this.updateRemaining();
-      this.timer = setInterval(() => {
-        this.updateRemaining();
-        if (this.remaining <= 0) {
-          this.finishCountdown();
-        }
-      }, 1000);
-    },
-    pauseCountdown() {
-      this.isCounting = false;
-      clearInterval(this.timer);
-    },
-    updateRemaining() {
-      if (this.targetTime) {
-        const now = new Date();
-        this.remaining = Math.max(0, Math.floor((this.targetTime - now) / 1000));
-      } else {
-        this.remaining = 0;
-      }
-    },
-    finishCountdown() {
-      this.pauseCountdown();
-      alert('倒數完成！');
-    },
-    resetTimer() {
-      this.pauseCountdown();
-      this.targetInput = '';
-      this.targetTime = null;
-      this.remaining = 0;
-    },
-  },
-  mounted() {
-    this.resetTimer();
-  },
-  beforeUnmount() {
-    clearInterval(this.timer);
-  },
-};
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+onUnmounted(stopTimer);
 </script>
 
 <style scoped>
-.timer-container {
+.container {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  background: #f8f9fa;
+  text-align: center;
+  background: #f7f7f7;
 }
-
 h1 {
-  margin-bottom: 32px;
+  margin-bottom: 2rem;
   font-size: 2.5rem;
   letter-spacing: 0.1em;
-}
-
-.timer-display {
-  font-size: 3rem;
-  font-weight: bold;
-  margin-bottom: 32px;
-  letter-spacing: 0.1em;
-}
-
-.controls {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: center;
-}
-
-.datetime-input {
-  padding: 8px 12px;
-  font-size: 1rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  text-align: center;
-}
-
-button {
-  padding: 8px 24px;
-  font-size: 1rem;
-  border: none;
-  border-radius: 4px;
-  background: #007bff;
-  color: #fff;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-button:hover {
-  background: #0056b3;
 }
 </style>
 
